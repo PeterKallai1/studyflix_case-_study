@@ -1,0 +1,55 @@
+*Test Query*
+SELECT *
+FROM `firebase-public-project.analytics_153293282.events_*`
+WHERE _TABLE_SUFFIX BETWEEN '20180815' AND '20180915'
+
+*Alle Event Namen*
+SELECT distinct event_name
+FROM `firebase-public-project.analytics_153293282.events_*`
+WHERE _TABLE_SUFFIX BETWEEN '20180815' AND '20180915'
+
+
+Thesen:
+*1. Je höher das Level, desto niedriger die Completion Rate (level_start, level_complete)*
+*2. Nutzer, die am Tag 0 mehr Levels schaffen, haben höhere Retention*
+*3. Zahler sind engagierter (mehr aktive Tage) als Nicht-Zahler*
+
+*These 1*
+WITH base AS (
+  SELECT
+    event_name,
+    (SELECT ep.value.int_value
+     FROM UNNEST(event_params) ep
+     WHERE ep.key = 'level') AS level
+  FROM `firebase-public-project.analytics_153293282.events_*`
+  WHERE event_name IN ('level_start', 'level_complete')
+),
+
+starts AS (
+  SELECT
+    level,
+    COUNT(*) AS level_starts
+  FROM base
+  WHERE event_name = 'level_start'
+    AND level IS NOT NULL
+  GROUP BY level
+),
+
+completes AS (
+  SELECT
+    level,
+    COUNT(*) AS level_completes
+  FROM base
+  WHERE event_name = 'level_complete'
+    AND level IS NOT NULL
+  GROUP BY level
+)
+
+SELECT
+  s.level,
+  s.level_starts,
+  IFNULL(c.level_completes, 0) AS level_completes,
+  SAFE_DIVIDE(IFNULL(c.level_completes, 0), s.level_starts) AS completion_rate
+FROM starts s
+LEFT JOIN completes c USING(level)
+ORDER BY s.level;
